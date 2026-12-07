@@ -45,7 +45,10 @@ macOS 27, Apple clang 21, `-O3`, no `-ffast-math`), plugged in, one benchmark at
 no builds or other workloads running. Build
 parameters are M = 16 and efConstruction = 200 for every library. QPS is the median of 5 timed
 passes over the 10,000 queries, after a warmup pass. Recall is recall@10 by distance threshold, as
-in ann-benchmarks. The raw CSVs are in [`bench/results/`](bench/results/).
+in ann-benchmarks. The raw CSVs behind the recall/QPS, build and thread-scaling tables are in
+[`bench/results/`](bench/results/), with when and how each was run. The two-run means in
+[Where the speed came from](#where-the-speed-came-from), the save/load timings and the Python
+overhead figures come from runs whose raw output isn't committed.
 
 ### vecdex vs hnswlib, same harness (C++, single thread)
 
@@ -72,10 +75,10 @@ agrees to within 0.005.
 compiles its SIMD distance functions and every `_mm_prefetch` out (`#ifdef USE_SSE`), so stock
 hnswlib on a Mac runs a scalar distance loop with no prefetching. With the same kernel, the
 remaining gap is graph-traversal code, and the numbers point at one thing: hnswlib with vecdex's
-kernel (9,190 QPS at ef = 64) runs almost exactly as fast as vecdex did *before* prefetching
-(9,074 QPS, next table). Prefetching all of a node's unvisited neighbors before computing any
-distance is what doubles vecdex's speed, and on ARM hnswlib has no prefetching at all. On x86, where hnswlib's prefetching is active, the gap may be smaller. That wasn't
-measured here.
+kernel (9,190 QPS at ef = 64) runs about as fast as vecdex did *before* prefetching (9,074 to
+9,455 QPS, next table). Prefetching all of a node's unvisited neighbors before computing any
+distance is what nearly doubles vecdex's speed, and on ARM hnswlib has no prefetching at all. On
+x86, where hnswlib's prefetching is active, the gap may be smaller. That wasn't measured here.
 
 ### Where the speed came from
 
@@ -107,10 +110,10 @@ Python.
 
 | Threads | Build | Speedup | Batch QPS (ef = 64) | Speedup | recall@10 |
 |---|---|---|---|---|---|
-| 1 | 143 s | 1.0× | 17,964 | 1.0× | 0.9639 |
+| 1 | 142 s | 1.0× | 17,964 | 1.0× | 0.9639 |
 | 2 | 81 s | 1.8× | 32,853 | 1.8× | 0.9639 |
 | 4 | 46 s | 3.1× | 55,938 | 3.1× | 0.9640 |
-| 6 | 38 s | 3.8× | 65,758 | 3.7× | 0.9641 |
+| 6 | 38 s | 3.7× | 65,758 | 3.7× | 0.9641 |
 | 8 | 31 s | 4.7× | 81,080 | 4.5× | 0.9638 |
 | 10 | 28 s | 5.1× | 87,494 | 4.9× | 0.9639 |
 
