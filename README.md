@@ -290,7 +290,7 @@ tests/              GoogleTest suite, fuzz target
   exact search scores 0.9995 by id. Counting any result within the k-th true distance (plus a
   relative 1e-5 for float rounding) scores exact search 1.0, as ann-benchmarks does.
 - **Hand-written SIMD with runtime dispatch.** NEON on ARM, AVX2+FMA on x86 selected at runtime.
-  They are 4–9× faster than scalar, and only 1–6% faster than what the compiler auto-vectorizes
+  They are 4–8× faster than scalar, and only 1–6% faster than what the compiler auto-vectorizes
   once allowed to reorder additions. What they buy is speed *without* `-ffast-math`, a fixed
   summation order, and one x86 binary that uses AVX2 when the CPU has it.
 - **Prefetch over layout.** hnswlib interleaves each node's links with its vector. Prefetching
