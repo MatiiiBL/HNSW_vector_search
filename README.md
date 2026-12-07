@@ -179,6 +179,7 @@ GCC 14 and Clang 18). Dependencies (GoogleTest, Google Benchmark, hnswlib) are d
 pinned by checksum.
 
 ```sh
+scripts/download_siftsmall.sh       # 5 MB test dataset; the tests that need it skip without it
 cmake --workflow --preset asan      # Debug + AddressSanitizer + UBSan, then the tests
 cmake --workflow --preset tsan      # ThreadSanitizer
 cmake --workflow --preset release   # -O3, with the benchmarks
@@ -201,8 +202,10 @@ auto again = vecdex::HnswIndex::load("sift.vdx");    // validated as untrusted i
 ```
 
 Datasets aren't committed. `scripts/download_siftsmall.sh` (5 MB, used by the tests),
-`scripts/download_sift1m.sh` (160 MB) and `scripts/download_glove100.sh` (GloVe-100 from
-ann-benchmarks) fetch them and verify their SHA-256.
+`scripts/download_sift1m.sh` (160 MB, into `data/sift/`) and `scripts/download_glove100.sh`
+(485 MB from ann-benchmarks) fetch them and verify their SHA-256. The GloVe script also converts
+the HDF5 file to `.fvecs`, which needs a Python with numpy and h5py (set `PYTHON`; see
+[`bench/compare/README.md`](bench/compare/README.md)).
 
 ```sh
 build/release/bench/vecdex_eval data/sift sift                        # recall/QPS sweep, CSV
@@ -215,6 +218,7 @@ build/release/bench/vecdex_eval data/sift sift --threads 10 --save sift.vdx
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
 pip install .                    # builds the extension with scikit-build-core + pybind11
+pip install ".[test]" && pytest  # optional: the Python test suite
 ```
 
 ```python
@@ -237,7 +241,9 @@ your back. Both calls release the GIL. See [`python/README.md`](python/README.md
 examples/rag/run.sh    # venv, pinned deps, corpus, embeddings, then the retrieval report
 ```
 
-See [`examples/rag/README.md`](examples/rag/README.md).
+The first run creates a 1.1 GB virtual environment (mostly PyTorch) and downloads a 91 MB
+embedding model. There's no generation step, so no API keys. See
+[`examples/rag/README.md`](examples/rag/README.md).
 
 ## How it works
 
