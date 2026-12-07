@@ -296,7 +296,8 @@ tests/              GoogleTest suite, fuzz target
   candidate.
 - **A durable save, not just an atomic one.** The index is written to a temporary file, flushed
   with `F_FULLFSYNC` (plain `fsync` on macOS doesn't flush the drive's cache), renamed, and then
-  the directory is flushed. A power cut leaves the old index or the new one, never neither.
+  the directory is flushed. A power cut leaves the old index or the new one, never neither, as
+  long as the drive honors flush requests.
 - **Loading treats the file as hostile.** Every count is checked against the file size before
   anything is allocated, then the checksum, then the graph itself (ids in range, no self or
   duplicate links, layers consistent), before any link is followed.
@@ -315,7 +316,7 @@ tests/              GoogleTest suite, fuzz target
   many runs).
 - 78 Python tests, including GIL release and lock tests that were confirmed to fail without the
   feature they test (negative controls).
-- CI on every push, 10 jobs:
+- CI on every pull request and every push to main, 10 jobs:
   - Linux GCC 14 and Clang 18 under ASan + UBSan, and in Release;
   - ThreadSanitizer;
   - Valgrind memcheck;
@@ -335,7 +336,7 @@ tests/              GoogleTest suite, fuzz target
   ever Release builds.
 - **Fairness checks:** the same distance kernel in a second hnswlib variant; Python benchmarks
   pin every library to one thread (FAISS with `omp_set_num_threads(1)`) and use batched queries.
-- **What these numbers aren't:** results from one machine. x86 results, where hnswlib's SIMD and
+- **What these numbers are:** results from one machine. x86 results, where hnswlib's SIMD and
   prefetch paths are active, would differ.
 
 ## Limitations and next steps
