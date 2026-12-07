@@ -268,14 +268,16 @@ tests/              GoogleTest suite, fuzz target
   fixed-size blocks in one flat array, so following a link never chases a per-node allocation.
   Ids are 32-bit.
 - **The hot loop.** For each expanded node: filter the unvisited neighbors (an epoch-stamped
-  visited array, O(1) to reset), prefetch all their vectors, then compute distances with the NEON
-  kernel and update two heaps that live in pooled scratch memory. A warm search allocates only
-  the vector it returns.
-- **Concurrency.** Searches are lock-free and may run in parallel. A parallel build stores every
-  vector first, then threads claim nodes from an atomic counter. Each node's links are guarded by
-  its own mutex, a thread never holds two node locks, and a node becomes reachable only after its
-  own links are written. A compile-time policy keeps the locking code out of `search()`
-  entirely.
+  visited array, O(1) to reset), prefetch all their vectors, then compute distances with the SIMD
+  kernel (NEON on the M4) and update two heaps that live in pooled scratch memory. A warm L2
+  search allocates only the vector it returns; a cosine search also copies the query to normalize
+  it.
+- **Concurrency.** Searches take no graph locks and may run in parallel with each other, but not
+  with `add()`; the only lock a search touches is the pool's mutex, held just long enough to
+  borrow and return its scratch memory. A parallel build stores every vector first, then threads
+  claim nodes from an atomic counter. Each node's links are guarded by its own mutex, a thread
+  never holds two node locks, and a node becomes reachable only after its own links are written.
+  A compile-time policy keeps the per-node locking code out of `search()` entirely.
 
 ## Design decisions
 
@@ -290,7 +292,7 @@ tests/              GoogleTest suite, fuzz target
   once allowed to reorder additions. What they buy is speed *without* `-ffast-math`, a fixed
   summation order, and one x86 binary that uses AVX2 when the CPU has it.
 - **Prefetch over layout.** hnswlib interleaves each node's links with its vector. Prefetching
-  gave the measured 1.98× without changing the storage format; the interleaved layout is the next
+  gave the measured 1.90× without changing the storage format; the interleaved layout is the next
   candidate.
 - **A durable save, not just an atomic one.** The index is written to a temporary file, flushed
   with `F_FULLFSYNC` (plain `fsync` on macOS doesn't flush the drive's cache), renamed, and then
