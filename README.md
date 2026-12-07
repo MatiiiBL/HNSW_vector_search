@@ -4,8 +4,8 @@
 
 **Approximate nearest-neighbor (ANN) vector search in C++20**, built around
 [HNSW](https://arxiv.org/abs/1603.09320) graphs, with SIMD distance kernels, a multithreaded
-build, crash-safe save/load, NumPy bindings that read arrays in place, and the retrieval half of
-a retrieval-augmented generation (RAG) demo. It is benchmarked against hnswlib and FAISS on the
+build, crash-safe save/load, NumPy bindings that read arrays in place, and a demo of the
+retrieval half of retrieval-augmented generation (RAG). It is benchmarked against hnswlib and FAISS on the
 same machine, with the same harness and the same build parameters.
 
 It's a from-scratch implementation of the paper, and most of this README is about measuring it:
