@@ -173,8 +173,8 @@ Retrieval over the 2,067 Wikipedia paragraphs of SQuAD v1.1 dev, embedded with
 
 ### C++
 
-Requires CMake ≥ 3.25, Ninja and a C++20 compiler (developed with Apple clang 21; CI also uses
-GCC 14 and Clang 18). Dependencies (GoogleTest, Google Benchmark, hnswlib) are downloaded and
+Requires CMake ≥ 3.25, Ninja and a C++20 compiler whose standard library has `<format>`
+(developed with Apple clang 21; CI also uses GCC 14 and Clang 18). Dependencies (GoogleTest, Google Benchmark, hnswlib) are downloaded and
 pinned by checksum.
 
 ```sh
@@ -243,8 +243,8 @@ your back. Both calls release the GIL. See [`python/README.md`](python/README.md
 examples/rag/run.sh    # venv, pinned deps, corpus, embeddings, then the retrieval report
 ```
 
-The first run creates a 1.1 GB virtual environment (mostly PyTorch) and downloads a 91 MB
-embedding model. There's no generation step, so no API keys. See
+The first run creates a 1.1 GB virtual environment (mostly PyTorch), builds vecdex's Python
+bindings into it, and downloads the SQuAD corpus (4.9 MB) and a 91 MB embedding model. There's no generation step, so no API keys. See
 [`examples/rag/README.md`](examples/rag/README.md).
 
 ## How it works
