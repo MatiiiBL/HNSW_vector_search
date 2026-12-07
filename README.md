@@ -4,11 +4,16 @@
 
 **Approximate nearest-neighbor (ANN) vector search in C++20**, built around
 [HNSW](https://arxiv.org/abs/1603.09320) graphs, with SIMD distance kernels, a multithreaded
-build, crash-safe save/load, zero-copy NumPy bindings, and a retrieval-augmented generation (RAG)
-demo. It is benchmarked against hnswlib and FAISS on the same machine, with the same harness and
-the same build parameters.
+build, crash-safe save/load, NumPy bindings that read arrays in place, and the retrieval half of
+a retrieval-augmented generation (RAG) demo. It is benchmarked against hnswlib and FAISS on the
+same machine, with the same harness and the same build parameters.
 
-On SIFT1M (1M × 128), on one core of an Apple M4:
+It's a from-scratch implementation of the paper, and most of this README is about measuring it:
+against hnswlib and FAISS, and against its own earlier versions, to show where the speed comes
+from. It's at version 0.1.0 with no tagged releases, so you build it from source
+([Quick start](#quick-start)).
+
+On SIFT1M (1M × 128), on an Apple M4, one thread unless noted:
 
 - **18,000 queries/s at 96.4% recall@10.** That is 1.98× this project's own first working
   version, mostly from software prefetching, which a profile pointed to.
@@ -17,7 +22,7 @@ On SIFT1M (1M × 128), on one core of an Apple M4:
   with the same build parameters. On GloVe-100 (cosine, a harder dataset) the margin over FAISS
   is 2.35×.
 - **A 1M-vector build in 142 s on one thread, and 28 s on 10.** It uses per-node locks, recall
-  doesn't change, and ThreadSanitizer finds no races.
+  doesn't change, and ThreadSanitizer finds no races in the test suite.
 - **A 650 MB index reloads in 0.44 s,** checksummed and validated as untrusted input (fuzzed with
   libFuzzer).
 
