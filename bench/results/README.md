@@ -25,9 +25,10 @@ Plots: `sift-python.png` and `glove-100-python.png` (FAISS, hnswlib, vecdex from
 `sift1m-cpp.png` (the C++ harness), `sift1m-optimizations.png` (vecdex before and after each M4
 optimization). They're made by `scripts/plot_recall_qps.py`.
 
-In `m3-baseline`, the "M3 baseline" legend and "the M4 optimizations", M3 and M4 are this
-project's milestones (the first working HNSW index, then benchmarking, profiling and the search
-optimizations), not Apple chips. Every run here is on the M4 chip.
+"M3" and "M4" in `cpp-vecdex-m3-baseline.csv`, in the plot's "M3 baseline" legend and in "the M4
+optimizations" are this project's milestones, not Apple chips: M3 is the first working HNSW
+index, and M4 the benchmarking, profiling and search optimizations that followed. Every run here
+is on an Apple M4 chip.
 
 ## Conditions
 
