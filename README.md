@@ -5,8 +5,8 @@
 **Approximate nearest-neighbor (ANN) vector search in C++20**, built around
 [HNSW](https://arxiv.org/abs/1603.09320) graphs, with SIMD distance kernels, a multithreaded
 build, crash-safe save/load, NumPy bindings that read arrays in place, and a demo of the
-retrieval half of retrieval-augmented generation (RAG). It is benchmarked against hnswlib and FAISS on the
-same machine, with the same harness and the same build parameters.
+retrieval half of retrieval-augmented generation (RAG). It is benchmarked against hnswlib and
+FAISS on the same machine, with the same harness and the same build parameters.
 
 It's a from-scratch implementation of the paper, and most of this README is about measuring it:
 against hnswlib and FAISS, and against its own earlier versions, to show where the speed comes
@@ -45,9 +45,9 @@ no builds or other workloads running. Build
 parameters are M = 16 and efConstruction = 200 for every library. QPS is the median of 5 timed
 passes over the 10,000 queries, after a warmup pass. Recall is recall@10 by distance threshold, as
 in ann-benchmarks. The raw CSVs behind the recall/QPS, build and thread-scaling tables are in
-[`bench/results/`](bench/results/), with when and how each was run. The two-run means and the profile in
-[Where the speed came from](#where-the-speed-came-from), the save/load timings and the Python
-overhead figures come from runs whose raw output isn't committed.
+[`bench/results/`](bench/results/), with when and how each was run. The two-run means and the
+profile in [Where the speed came from](#where-the-speed-came-from), the save/load timings and the
+Python overhead figures come from runs whose raw output isn't committed.
 
 ### vecdex vs hnswlib, same harness (C++, single thread)
 
@@ -174,8 +174,8 @@ Retrieval over the 2,067 Wikipedia paragraphs of SQuAD v1.1 dev, embedded with
 ### C++
 
 Requires CMake ≥ 3.25, Ninja and a C++20 compiler whose standard library has `<format>`
-(developed with Apple clang 21; CI also uses GCC 14 and Clang 18). Dependencies (GoogleTest, Google Benchmark, hnswlib) are downloaded and
-pinned by checksum.
+(developed with Apple clang 21; CI also uses GCC 14 and Clang 18). Dependencies (GoogleTest,
+Google Benchmark, hnswlib) are downloaded and pinned by checksum.
 
 ```sh
 scripts/download_siftsmall.sh       # 5 MB test dataset; the tests that need it skip without it
@@ -244,8 +244,8 @@ examples/rag/run.sh    # venv, pinned deps, corpus, embeddings, then the retriev
 ```
 
 The first run creates a 1.1 GB virtual environment (mostly PyTorch), builds vecdex's Python
-bindings into it, and downloads the SQuAD corpus (4.9 MB) and a 91 MB embedding model. There's no generation step, so no API keys. See
-[`examples/rag/README.md`](examples/rag/README.md).
+bindings into it, and downloads the SQuAD corpus (4.9 MB) and a 91 MB embedding model. There's
+no generation step, so no API keys. See [`examples/rag/README.md`](examples/rag/README.md).
 
 ## How it works
 
