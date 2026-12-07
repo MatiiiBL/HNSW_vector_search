@@ -4,20 +4,24 @@
 
 **Approximate nearest-neighbor (ANN) vector search in C++20**, built around
 [HNSW](https://arxiv.org/abs/1603.09320) graphs, with SIMD distance kernels, a multithreaded
-build, crash-safe save/load, zero-copy NumPy bindings, and a retrieval-augmented generation (RAG)
-demo. It is benchmarked against hnswlib and FAISS on the same machine, with the same harness and
-the same build parameters.
+build, crash-safe save/load, NumPy bindings that read arrays in place, and a demo of the
+retrieval half of retrieval-augmented generation (RAG). It is benchmarked against hnswlib and
+FAISS on the same machine, with the same harness and the same build parameters.
 
-On SIFT1M (1M × 128), on one core of an Apple M4:
+It's a from-scratch implementation of the paper, and most of this README is about measuring it:
+against hnswlib and FAISS, and against its own earlier versions, to show where the speed comes
+from. Version 0.1.0 has no tagged releases; build it from source ([Quick start](#quick-start)).
+
+On SIFT1M (1M × 128), on an Apple M4, one thread unless noted:
 
 - **18,000 queries/s at 96.4% recall@10.** That is 1.98× this project's own first working
   version, mostly from software prefetching, which a profile pointed to.
-- **1.96× hnswlib** using the *same* NEON distance kernel, **2.66× stock hnswlib** (whose SIMD
+- **1.95× hnswlib** using the *same* NEON distance kernel, **2.66× stock hnswlib** (whose SIMD
   and prefetch code is compiled out on ARM), and **1.78× FAISS HNSW**, all at recall@10 ≥ 0.95
   with the same build parameters. On GloVe-100 (cosine, a harder dataset) the margin over FAISS
   is 2.35×.
 - **A 1M-vector build in 142 s on one thread, and 28 s on 10.** It uses per-node locks, recall
-  doesn't change, and ThreadSanitizer finds no races.
+  doesn't change, and ThreadSanitizer finds no races in the test suite.
 - **A 650 MB index reloads in 0.44 s,** checksummed and validated as untrusted input (fuzzed with
   libFuzzer).
 
@@ -40,7 +44,10 @@ macOS 27, Apple clang 21, `-O3`, no `-ffast-math`), plugged in, one benchmark at
 no builds or other workloads running. Build
 parameters are M = 16 and efConstruction = 200 for every library. QPS is the median of 5 timed
 passes over the 10,000 queries, after a warmup pass. Recall is recall@10 by distance threshold, as
-in ann-benchmarks. The raw CSVs are in [`bench/results/`](bench/results/).
+in ann-benchmarks. The raw CSVs behind the recall/QPS, build and thread-scaling tables are in
+[`bench/results/`](bench/results/), with when and how each was run. The two-run means and the
+profile in [Where the speed came from](#where-the-speed-came-from), the save/load timings and the
+Python overhead figures come from runs whose raw output isn't committed.
 
 ### vecdex vs hnswlib, same harness (C++, single thread)
 
@@ -67,10 +74,10 @@ agrees to within 0.005.
 compiles its SIMD distance functions and every `_mm_prefetch` out (`#ifdef USE_SSE`), so stock
 hnswlib on a Mac runs a scalar distance loop with no prefetching. With the same kernel, the
 remaining gap is graph-traversal code, and the numbers point at one thing: hnswlib with vecdex's
-kernel (9,190 QPS at ef = 64) runs almost exactly as fast as vecdex did *before* prefetching
-(9,074 QPS, next table). Prefetching all of a node's unvisited neighbors before computing any
-distance is what doubles vecdex's speed, and on ARM hnswlib has no prefetching at all. On x86, where hnswlib's prefetching is active, the gap may be smaller. That wasn't
-measured here.
+kernel (9,190 QPS at ef = 64) runs about as fast as vecdex did *before* prefetching (9,074 to
+9,455 QPS, next table). Prefetching all of a node's unvisited neighbors before computing any
+distance is what nearly doubles vecdex's speed, and on ARM hnswlib has no prefetching at all. On
+x86, where hnswlib's prefetching is active, the gap may be smaller. That wasn't measured here.
 
 ### Where the speed came from
 
@@ -102,10 +109,10 @@ Python.
 
 | Threads | Build | Speedup | Batch QPS (ef = 64) | Speedup | recall@10 |
 |---|---|---|---|---|---|
-| 1 | 143 s | 1.0× | 17,964 | 1.0× | 0.9639 |
+| 1 | 142 s | 1.0× | 17,964 | 1.0× | 0.9639 |
 | 2 | 81 s | 1.8× | 32,853 | 1.8× | 0.9639 |
 | 4 | 46 s | 3.1× | 55,938 | 3.1× | 0.9640 |
-| 6 | 38 s | 3.8× | 65,758 | 3.7× | 0.9641 |
+| 6 | 38 s | 3.7× | 65,758 | 3.7× | 0.9641 |
 | 8 | 31 s | 4.7× | 81,080 | 4.5× | 0.9638 |
 | 10 | 28 s | 5.1× | 87,494 | 4.9× | 0.9639 |
 
@@ -166,15 +173,19 @@ Retrieval over the 2,067 Wikipedia paragraphs of SQuAD v1.1 dev, embedded with
 
 ### C++
 
-Requires CMake ≥ 3.25, Ninja and a C++20 compiler (developed with Apple clang 21; CI also uses
-GCC 14 and Clang 18). Dependencies (GoogleTest, Google Benchmark, hnswlib) are downloaded and
-pinned by checksum.
+Requires CMake ≥ 3.25, Ninja and a C++20 compiler whose standard library has `<format>`
+(developed with Apple clang 21; CI also uses GCC 14 and Clang 18). Dependencies (GoogleTest,
+Google Benchmark, hnswlib) are downloaded and pinned by checksum.
 
 ```sh
+scripts/download_siftsmall.sh       # 5 MB test dataset; the tests that need it skip without it
 cmake --workflow --preset asan      # Debug + AddressSanitizer + UBSan, then the tests
 cmake --workflow --preset tsan      # ThreadSanitizer
 cmake --workflow --preset release   # -O3, with the benchmarks
 ```
+
+To use the library from your own CMake project, `add_subdirectory` this repository and link
+`vecdex::vecdex` (there's no install target):
 
 ```cpp
 #include <vecdex/vecdex.hpp>
@@ -193,8 +204,10 @@ auto again = vecdex::HnswIndex::load("sift.vdx");    // validated as untrusted i
 ```
 
 Datasets aren't committed. `scripts/download_siftsmall.sh` (5 MB, used by the tests),
-`scripts/download_sift1m.sh` (160 MB) and `scripts/download_glove100.sh` (GloVe-100 from
-ann-benchmarks) fetch them and verify their SHA-256.
+`scripts/download_sift1m.sh` (160 MB, into `data/sift/`) and `scripts/download_glove100.sh`
+(485 MB from ann-benchmarks) fetch them and verify their SHA-256. The GloVe script also converts
+the HDF5 file to `.fvecs`, which needs a Python with numpy and h5py (set `PYTHON`; see
+[`bench/compare/README.md`](bench/compare/README.md)).
 
 ```sh
 build/release/bench/vecdex_eval data/sift sift                        # recall/QPS sweep, CSV
@@ -207,6 +220,7 @@ build/release/bench/vecdex_eval data/sift sift --threads 10 --save sift.vdx
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
 pip install .                    # builds the extension with scikit-build-core + pybind11
+pip install ".[test]" && pytest  # optional: the Python test suite
 ```
 
 ```python
@@ -229,7 +243,9 @@ your back. Both calls release the GIL. See [`python/README.md`](python/README.md
 examples/rag/run.sh    # venv, pinned deps, corpus, embeddings, then the retrieval report
 ```
 
-See [`examples/rag/README.md`](examples/rag/README.md).
+The first run creates a 1.1 GB virtual environment (mostly PyTorch), builds vecdex's Python
+bindings into it, and downloads the SQuAD corpus (4.9 MB) and a 91 MB embedding model. There's
+no generation step, so no API keys. See [`examples/rag/README.md`](examples/rag/README.md).
 
 ## How it works
 
@@ -254,14 +270,16 @@ tests/              GoogleTest suite, fuzz target
   fixed-size blocks in one flat array, so following a link never chases a per-node allocation.
   Ids are 32-bit.
 - **The hot loop.** For each expanded node: filter the unvisited neighbors (an epoch-stamped
-  visited array, O(1) to reset), prefetch all their vectors, then compute distances with the NEON
-  kernel and update two heaps that live in pooled scratch memory. A warm search allocates only
-  the vector it returns.
-- **Concurrency.** Searches are lock-free and may run in parallel. A parallel build stores every
-  vector first, then threads claim nodes from an atomic counter. Each node's links are guarded by
-  its own mutex, a thread never holds two node locks, and a node becomes reachable only after its
-  own links are written. A compile-time policy keeps the locking code out of `search()`
-  entirely.
+  visited array, O(1) to reset), prefetch all their vectors, then compute distances with the SIMD
+  kernel (NEON on the M4) and update two heaps that live in pooled scratch memory. A warm L2
+  search allocates only the vector it returns; a cosine search also copies the query to normalize
+  it.
+- **Concurrency.** Searches take no graph locks and may run in parallel with each other, but not
+  with `add()`; the only lock a search touches is the pool's mutex, held just long enough to
+  borrow and return its scratch memory. A parallel build stores every vector first, then threads
+  claim nodes from an atomic counter. Each node's links are guarded by its own mutex, a thread
+  never holds two node locks, and a node becomes reachable only after its own links are written.
+  A compile-time policy keeps the per-node locking code out of `search()` entirely.
 
 ## Design decisions
 
@@ -272,15 +290,16 @@ tests/              GoogleTest suite, fuzz target
   exact search scores 0.9995 by id. Counting any result within the k-th true distance (plus a
   relative 1e-5 for float rounding) scores exact search 1.0, as ann-benchmarks does.
 - **Hand-written SIMD with runtime dispatch.** NEON on ARM, AVX2+FMA on x86 selected at runtime.
-  They are 4–9× faster than scalar, and only 1–6% faster than what the compiler auto-vectorizes
+  They are 4–8× faster than scalar, and only 1–6% faster than what the compiler auto-vectorizes
   once allowed to reorder additions. What they buy is speed *without* `-ffast-math`, a fixed
   summation order, and one x86 binary that uses AVX2 when the CPU has it.
 - **Prefetch over layout.** hnswlib interleaves each node's links with its vector. Prefetching
-  gave the measured 1.98× without changing the storage format; the interleaved layout is the next
+  gave the measured 1.90× without changing the storage format; the interleaved layout is the next
   candidate.
 - **A durable save, not just an atomic one.** The index is written to a temporary file, flushed
   with `F_FULLFSYNC` (plain `fsync` on macOS doesn't flush the drive's cache), renamed, and then
-  the directory is flushed. A power cut leaves the old index or the new one, never neither.
+  the directory is flushed. A power cut leaves the old index or the new one, never neither, as
+  long as the drive honors flush requests.
 - **Loading treats the file as hostile.** Every count is checked against the file size before
   anything is allocated, then the checksum, then the graph itself (ids in range, no self or
   duplicate links, layers consistent), before any link is followed.
@@ -299,7 +318,7 @@ tests/              GoogleTest suite, fuzz target
   many runs).
 - 78 Python tests, including GIL release and lock tests that were confirmed to fail without the
   feature they test (negative controls).
-- CI on every push, 10 jobs:
+- CI on every pull request and every push to main, 10 jobs:
   - Linux GCC 14 and Clang 18 under ASan + UBSan, and in Release;
   - ThreadSanitizer;
   - Valgrind memcheck;
@@ -319,7 +338,7 @@ tests/              GoogleTest suite, fuzz target
   ever Release builds.
 - **Fairness checks:** the same distance kernel in a second hnswlib variant; Python benchmarks
   pin every library to one thread (FAISS with `omp_set_num_threads(1)`) and use batched queries.
-- **What these numbers aren't:** results from one machine. x86 results, where hnswlib's SIMD and
+- **What these numbers are:** results from one machine. x86 results, where hnswlib's SIMD and
   prefetch paths are active, would differ.
 
 ## Limitations and next steps

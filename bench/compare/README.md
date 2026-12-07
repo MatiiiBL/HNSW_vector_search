@@ -77,8 +77,8 @@ the first 100 queries. So `vecdex_eval data/glove-100 glove-100` works too, with
 ## Caveats
 
 - **hnswlib on arm64 has no SIMD.** Its distance code is SSE/AVX only (`#if defined(__SSE__)`),
-  and pip builds it from source, so on Apple silicon it runs a scalar loop. D-012 describes the
-  same trap in the C++ harness, which therefore also runs hnswlib with vecdex's kernel. Read
+  and pip builds it from source, so on Apple silicon it runs a scalar loop. The C++ harness has
+  the same trap, which is why it also runs hnswlib with vecdex's kernel. Read
   hnswlib's Mac numbers as "hnswlib as a Mac user gets it", not as its graph code's speed.
 - FAISS and vecdex do use NEON on arm64 (`faiss.get_compile_options()` lists `ARM_NEON`).
 - Python adds one call per batch and the conversion of results to NumPy arrays: noise next to
