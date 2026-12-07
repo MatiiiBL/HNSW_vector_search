@@ -45,7 +45,7 @@ no builds or other workloads running. Build
 parameters are M = 16 and efConstruction = 200 for every library. QPS is the median of 5 timed
 passes over the 10,000 queries, after a warmup pass. Recall is recall@10 by distance threshold, as
 in ann-benchmarks. The raw CSVs behind the recall/QPS, build and thread-scaling tables are in
-[`bench/results/`](bench/results/), with when and how each was run. The two-run means in
+[`bench/results/`](bench/results/), with when and how each was run. The two-run means and the profile in
 [Where the speed came from](#where-the-speed-came-from), the save/load timings and the Python
 overhead figures come from runs whose raw output isn't committed.
 
