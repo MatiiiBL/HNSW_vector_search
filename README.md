@@ -16,7 +16,7 @@ On SIFT1M (1M × 128), on an Apple M4, one thread unless noted:
 
 - **18,000 queries/s at 96.4% recall@10.** That is 1.98× this project's own first working
   version, mostly from software prefetching, which a profile pointed to.
-- **1.96× hnswlib** using the *same* NEON distance kernel, **2.66× stock hnswlib** (whose SIMD
+- **1.95× hnswlib** using the *same* NEON distance kernel, **2.66× stock hnswlib** (whose SIMD
   and prefetch code is compiled out on ARM), and **1.78× FAISS HNSW**, all at recall@10 ≥ 0.95
   with the same build parameters. On GloVe-100 (cosine, a harder dataset) the margin over FAISS
   is 2.35×.
