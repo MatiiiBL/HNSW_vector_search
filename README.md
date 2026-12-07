@@ -10,8 +10,7 @@ same machine, with the same harness and the same build parameters.
 
 It's a from-scratch implementation of the paper, and most of this README is about measuring it:
 against hnswlib and FAISS, and against its own earlier versions, to show where the speed comes
-from. It's at version 0.1.0 with no tagged releases, so you build it from source
-([Quick start](#quick-start)).
+from. Version 0.1.0 has no tagged releases; build it from source ([Quick start](#quick-start)).
 
 On SIFT1M (1M × 128), on an Apple M4, one thread unless noted:
 
@@ -184,6 +183,9 @@ cmake --workflow --preset asan      # Debug + AddressSanitizer + UBSan, then the
 cmake --workflow --preset tsan      # ThreadSanitizer
 cmake --workflow --preset release   # -O3, with the benchmarks
 ```
+
+To use the library from your own CMake project, `add_subdirectory` this repository and link
+`vecdex::vecdex` (there's no install target):
 
 ```cpp
 #include <vecdex/vecdex.hpp>
