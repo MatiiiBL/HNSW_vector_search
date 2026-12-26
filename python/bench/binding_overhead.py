@@ -111,6 +111,10 @@ def parse_args() -> argparse.Namespace:
     args = parser.parse_args()
     if args.threads < 1:
         parser.error("--threads must be at least 1")
+    if args.cpp:  # checked now, not after minutes of benchmarking
+        args.cpp = args.cpp.resolve()  # subprocess would look a bare "vecdex_eval" up on PATH
+        if not args.cpp.is_file():
+            parser.error(f"--cpp: no such file: {args.cpp}")
     return args
 
 
