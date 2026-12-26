@@ -260,10 +260,16 @@ void HnswIndex::add(MatrixView<float> vectors, std::size_t num_threads) {
     detail::check_new_vectors("HnswIndex::add", shape_of(*this), vectors.dim(), vectors.data());
     const std::size_t first = size();
     const std::size_t total = first + vectors.rows();
-    vectors_.reserve_rows(total);
-    levels_.reserve(total);
-    layer0_.reserve(total * (1 + max_links(0)));
-    upper_.reserve(total);
+    // Make room before storing anything. Growing to at least twice the size keeps small batches
+    // cheap: with room for `total` only, each would copy the whole index, and adding n vectors
+    // that way would cost O(n^2). A bulk load still gets exactly the room it needs.
+    if (total > levels_.capacity()) {
+        const std::size_t rows = std::max(total, 2 * first);
+        vectors_.reserve_rows(rows);
+        levels_.reserve(rows);
+        layer0_.reserve(rows * (1 + max_links(0)));
+        upper_.reserve(rows);
+    }
     const std::size_t threads = std::min(resolve_threads(num_threads), vectors.rows());
     if (threads <= 1) {
         for (std::size_t r = 0; r < vectors.rows(); ++r) {

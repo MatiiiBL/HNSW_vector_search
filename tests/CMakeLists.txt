@@ -35,8 +35,18 @@ target_compile_definitions(vecdex_tests PRIVATE
     VECDEX_DATA_DIR="${PROJECT_SOURCE_DIR}/data"
     $<$<BOOL:${VECDEX_SANITIZE}>:VECDEX_SANITIZE=1>)
 
+# A program of its own, because it replaces the global operator new to count allocations.
+add_executable(vecdex_allocation_tests allocation_test.cpp)
+target_link_libraries(vecdex_allocation_tests PRIVATE
+    vecdex::vecdex
+    vecdex_warnings
+    GTest::gtest_main)
+target_compile_definitions(vecdex_allocation_tests PRIVATE
+    $<$<BOOL:${VECDEX_SANITIZE}>:VECDEX_SANITIZE=1>)
+
 include(GoogleTest)
 gtest_discover_tests(vecdex_tests)
+gtest_discover_tests(vecdex_allocation_tests)
 
 # A libFuzzer target for HnswIndex::load (see tests/load_fuzzer.cpp for how to build and run it).
 # The library gets coverage instrumentation too, so the fuzzer can steer by what load() does.
