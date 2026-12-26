@@ -48,6 +48,12 @@ include(GoogleTest)
 gtest_discover_tests(vecdex_tests)
 gtest_discover_tests(vecdex_allocation_tests)
 
+# The index tests once more on the scalar kernels. Every CI machine has SIMD ones, so nothing else
+# runs the indexes on the fallback that other CPUs get.
+add_test(NAME IndexesOnScalarKernels
+    COMMAND vecdex_tests --gtest_filter=Kernels.ActiveSet*:BruteForce*:Hnsw.*:HnswSaveLoad.*)
+set_tests_properties(IndexesOnScalarKernels PROPERTIES ENVIRONMENT VECDEX_ISA=scalar)
+
 # A libFuzzer target for HnswIndex::load (see tests/load_fuzzer.cpp for how to build and run it).
 # The library gets coverage instrumentation too, so the fuzzer can steer by what load() does.
 # That instrumentation needs the sanitizer runtime, hence the VECDEX_SANITIZE requirement.

@@ -90,11 +90,17 @@ TEST(Kernels, ScalarIsAlwaysAvailableAndListedFirst) {
     EXPECT_EQ(sets.front().isa, Isa::Scalar);
 }
 
+// ctest also runs this with VECDEX_ISA=scalar, among the index tests (see CMakeLists.txt).
 TEST(Kernels, ActiveSetIsTheFastestUnlessOverridden) {
-    if (std::getenv("VECDEX_ISA") != nullptr) {
-        GTEST_SKIP() << "VECDEX_ISA overrides the choice";
+    Isa expected = vecdex::kernels::available().back().isa;
+    if (const char* requested = std::getenv("VECDEX_ISA"); requested != nullptr) {
+        for (const KernelSet& set : vecdex::kernels::available()) {
+            if (vecdex::kernels::name(set.isa) == requested) {
+                expected = set.isa;
+            }
+        }
     }
-    EXPECT_EQ(vecdex::kernels::active().isa, vecdex::kernels::available().back().isa);
+    EXPECT_EQ(vecdex::kernels::active().isa, expected);
 }
 
 // CI sets VECDEX_EXPECT_ISA (avx2 on x86-64, neon on Apple Silicon), so a runner that silently
