@@ -156,7 +156,7 @@ three.
 than the C++ loop (less than 2% at ef = 64). One query per call costs 0.6 to 4 µs. At 4 and 10
 threads, Python's batch search is within noise of C++'s (61,752 vs 59,521 QPS at ef = 64 on 4
 threads). Adds pass the NumPy buffer to C++ without copying it. A test of peak memory during an
-add measures 1.00× the batch, versus 2.0× when the old staging copy is restored.
+add to an empty index measures 1.00× the batch, versus 2.0× when the old staging copy is restored.
 
 ### The RAG demo
 
@@ -265,7 +265,9 @@ tests/              GoogleTest suite, fuzz target
 - **The graph.** Every vector is a node on layer 0; a random, exponentially thinning fraction
   also lives on layers 1, 2, …, like a skip list. A search walks greedily down the sparse upper
   layers, then runs a bounded best-first search on layer 0, where `ef` trades recall for speed.
-  Neighbor selection uses the paper's diversity heuristic, as hnswlib does.
+  Neighbor selection uses the paper's diversity heuristic, as hnswlib does. Unlike hnswlib, when
+  there are more candidates than links, it gives exact copies of the vector at most half of them,
+  so that duplicates don't crowd out the rest of the graph.
 - **Memory layout.** Vectors live in one contiguous row-major buffer. Layer-0 links are
   fixed-size blocks in one flat array, so following a link never chases a per-node allocation.
   Ids are 32-bit.
@@ -287,7 +289,7 @@ tests/              GoogleTest suite, fuzz target
   measures the scripts as much as the libraries. `vecdex_eval` and `bench/compare` run every
   library through identical timing and recall code.
 - **Distance-threshold recall.** SIFT1M's ground truth breaks distance ties arbitrarily, so even
-  exact search scores 0.9995 by id. Counting any result within the k-th true distance (plus a
+  exact search scores 0.9994 by id. Counting any result within the k-th true distance (plus a
   relative 1e-5 for float rounding) scores exact search 1.0, as ann-benchmarks does.
 - **Hand-written SIMD with runtime dispatch.** NEON on ARM, AVX2+FMA on x86 selected at runtime.
   They are 4–8× faster than scalar, and only 1–6% faster than what the compiler auto-vectorizes
@@ -312,7 +314,7 @@ tests/              GoogleTest suite, fuzz target
 
 ## Testing
 
-- 117 C++ tests, with recall checked against an exact brute-force baseline. They cover edge
+- 126 C++ tests, with recall checked against an exact brute-force baseline. They cover edge
   cases (k > n, empty index, duplicates, NaN), truncated and corrupted index files (every prefix
   length, every flipped bit), and parallel builds (recall within 0.005 of the serial build over
   many runs).
@@ -347,6 +349,14 @@ tests/              GoogleTest suite, fuzz target
 - No vector compression (product quantization): 1M × 128 floats take 512 MB of the 650 MB index.
 - The file format isn't `mmap`-able (sections aren't aligned), so loading reads the whole file.
 - No filtered search (e.g. metadata predicates during the graph walk).
+- One vector much closer to all the others than they are to each other can cut the graph apart, as
+  in hnswlib: the selection heuristic then drops nearly all other links. A zero vector added before
+  5,000 Gaussian ones (128-d, L2) takes recall@10 at ef = 64 from 0.89 to 0.25, and a larger ef
+  doesn't help. Added last, it does no harm.
+- Copies can still hide the vectors around them, as in hnswlib, when a region holds more copies
+  (of one vector or of several) than efConstruction: the build then sees little else there. With
+  400 copies of one vector added first, in the middle of 2,000 others (16-d, M = 16,
+  efConstruction = 100), a search at ef = 100 finds 79% of those.
 - Next candidates: an interleaved layer-0 layout (links next to vectors), PQ, and
   x86 benchmarks.
 

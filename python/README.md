@@ -46,8 +46,9 @@ index = vecdex.Index.load("vectors.vdx")                # space, dim, M, ... fro
 
 - **Input is float32, C-contiguous and aligned,** shaped `(n, dim)`, or `(dim,)` for one
   vector. It is read in place through the buffer protocol (NumPy arrays and their contiguous
-  views, `memoryview`, ...), with no copy: `add_items` needs no memory beyond what the index
-  itself grows by. [Thread safety](#thread-safety) says what that asks of other threads.
+  views, `memoryview`, ...), with no copy of the batch. A non-empty index that outgrows its
+  storage reserves at least twice its size and copies itself over, so its memory use about doubles
+  for a moment. [Thread safety](#thread-safety) says what reading in place asks of other threads.
 - **Nothing is converted silently.** Any other dtype, float64 included, raises `TypeError`; a
   non-contiguous or unaligned array raises `ValueError`. The error names the one-line fix
   (`data.astype(np.float32)`, `np.ascontiguousarray(data)`), so a copy only happens where you
@@ -55,8 +56,8 @@ index = vecdex.Index.load("vectors.vdx")                # space, dim, M, ... fro
 - **A rejected batch adds nothing:** `add_items` checks every row before it stores any.
 - **Results** are new NumPy arrays: ids `int64`, distances `float32`, shape `(n, k)`, each row
   closest first. They own their memory and stay valid after the index is gone.
-- **Fewer than k neighbors** (when `k > len(index)`): the row ends with id `-1` and distance
-  `inf`, as in FAISS.
+- **Fewer than k neighbors** (when `k > len(index)`, or when the search can reach fewer than k
+  vectors in the graph): the row ends with id `-1`, as in FAISS, and distance `inf`.
 - **Distances:** `"l2"` is the *squared* Euclidean distance, `"ip"` is `1 - <q, x>`, and
   `"cosine"` is `1 - cos(q, x)`. Cosine normalizes copies of your vectors, never your arrays.
 - **Errors:** `ValueError` for bad arguments and values (dimension mismatch, NaN or inf, a zero

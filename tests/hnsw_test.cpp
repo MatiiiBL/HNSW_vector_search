@@ -96,6 +96,24 @@ TEST(Hnsw, ReturnsEverythingWhenKExceedsSize) {
     EXPECT_EQ(built.hnsw.search(query, 10, 10), built.exact.search(query, 10));
 }
 
+// The header's promise for ef below k. Without it, ef = 1 would return one result.
+TEST(Hnsw, EfBelowKIsRaisedToK) {
+    const Built built = build(200, 8, Metric::L2, params(8, 50));
+    const std::vector<float> query(8, 0.1F);
+    const std::vector<Neighbor> found = built.hnsw.search(query, 10, 1);
+    EXPECT_EQ(found.size(), 10U);
+    EXPECT_EQ(found, built.hnsw.search(query, 10, 10));
+}
+
+TEST(Hnsw, BreaksTiesBySmallerId) {
+    HnswIndex index(1);
+    for (const float x : {1.0F, -1.0F, 3.0F, 1.0F, -1.0F}) {  // all but id 2 are at distance 1
+        index.add(std::vector<float>{x});
+    }
+    const std::vector<Neighbor> expected{{1.0F, 0}, {1.0F, 1}, {1.0F, 3}, {1.0F, 4}, {9.0F, 2}};
+    EXPECT_EQ(index.search(std::vector<float>{0.0F}, 5, 10), expected);
+}
+
 // With ef at least the number of nodes, the search can't stop early: it expands every
 // reachable node, so on a fully connected graph the answer must be exactly brute force's.
 TEST(Hnsw, ExactWhenEfCoversEveryNode) {
@@ -176,6 +194,10 @@ TEST(Hnsw, SameSeedBuildsTheSameGraph) {
         EXPECT_EQ(a.hnsw.search(queries.row(q), 10, 20), b.hnsw.search(queries.row(q), 10, 20));
     }
     EXPECT_EQ(a.hnsw.inspect().max_level, b.hnsw.inspect().max_level);
+
+    // Another seed draws other levels, and so uses different memory for the upper layers.
+    const Built other = build(1000, 8, Metric::L2, {.M = 8, .ef_construction = 50, .seed = 43});
+    EXPECT_NE(other.hnsw.memory_bytes(), a.hnsw.memory_bytes());
 }
 
 // Duplicates are a classic stress case: every copy is at distance 0 from the others.
@@ -193,6 +215,55 @@ TEST(Hnsw, HandlesDuplicateVectors) {
     for (const Neighbor& n : found) {
         EXPECT_EQ(n.distance, 0.0F);
         EXPECT_LT(n.id, 100U);
+    }
+}
+
+// Copies must not wall off the rest of the graph either. All at distance 0 from one another, they
+// used to fill each other's lists, which left no way out of the cluster: a search at any ef found
+// only some of the other vectors (152 to 440 of these 500, over 8 seeds). Real data does repeat
+// itself, such as the embeddings of empty or boilerplate texts.
+TEST(Hnsw, DuplicatesDoNotCutOffOtherVectors) {
+    constexpr std::size_t kDim = 16;
+    constexpr std::size_t kDistinct = 500;
+    const Matrix<float> distinct = random_matrix(kDistinct, kDim, 9);
+    for (const Metric metric : {Metric::L2, Metric::Cosine}) {
+        // Fewer and more copies than ef_construction. The 200 sit in a corner of the data: in the
+        // middle, they would be all that a build that narrow sees from many vectors.
+        for (const auto& [copies, value] : {std::pair{20U, 0.25F}, std::pair{200U, 0.9F}}) {
+            SCOPED_TRACE(::testing::Message()
+                         << "metric " << static_cast<int>(metric) << ", " << copies << " copies");
+            HnswIndex index(kDim, metric, params(8, 50));
+            const std::vector<float> same(kDim, value);
+            for (std::size_t i = 0; i < copies; ++i) {
+                index.add(same);
+            }
+            index.add(distinct);
+            EXPECT_TRUE(index.inspect().violations.empty());
+            std::size_t found = 0;
+            for (std::size_t r = 0; r < kDistinct; ++r) {
+                found += index.search(distinct.row(r), 1, 50).front().id == copies + r ? 1U : 0U;
+            }
+            EXPECT_GE(found, kDistinct * 9 / 10);
+            EXPECT_EQ(index.search(same, 10, 50).back().distance,
+                      index.search(same, 1, 50).front().distance);  // ten copies, equally close
+        }
+    }
+}
+
+// The copies stay reachable too, even with twice as many as ef_construction: each links to a
+// different few of the others. If all linked to the same ones, no search would find the rest.
+TEST(Hnsw, EveryDuplicateIsFound) {
+    constexpr std::size_t kCopies = 200;
+    HnswIndex index(4, Metric::L2, params(8, 100));
+    const std::vector<float> same{0.5F, -0.5F, 0.25F, 1.0F};
+    for (std::size_t i = 0; i < kCopies; ++i) {
+        index.add(same);
+    }
+    index.add(random_matrix(500, 4, 6));
+    const std::vector<Neighbor> found = index.search(same, kCopies, 400);
+    ASSERT_EQ(found.size(), kCopies);
+    for (std::size_t i = 0; i < kCopies; ++i) {
+        EXPECT_EQ(found[i], (Neighbor{.distance = 0.0F, .id = static_cast<vecdex::Id>(i)}));
     }
 }
 
@@ -226,6 +297,16 @@ TEST(Hnsw, MovedFromIndexIsEmptyAndReusable) {
     EXPECT_EQ(a.search(std::vector<float>{0.0F, 1.0F}, 1, 10).front().id, 0U);
     a.add(std::vector<float>{1.0F, 1.0F});
     EXPECT_EQ(a.search(std::vector<float>{1.0F, 1.0F}, 1, 10).front().id, 1U);
+
+    // Reused, it is a new index: the same seed builds the same graph as in a fresh one.
+    const Matrix<float> base = random_matrix(500, 8, 1);
+    HnswIndex reused(8, Metric::L2, params(2, 20));
+    reused.add(base);
+    const HnswIndex fresh = std::move(reused);
+    EXPECT_EQ(reused.inspect().max_level, 0U);
+    reused.add(base);
+    EXPECT_EQ(reused.memory_bytes(), fresh.memory_bytes());  // depends on every node's level
+    EXPECT_EQ(reused.inspect().mean_degree0, fresh.inspect().mean_degree0);
     // NOLINTEND(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
 }
 

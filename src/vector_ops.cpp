@@ -11,8 +11,24 @@
 namespace vecdex::detail {
 namespace {
 
-float norm(std::span<const float> v) noexcept {
-    return std::sqrt(inner_product(v, v));
+// The length of v, for any finite v. Its square may not fit in a float: with components below
+// about 1e-19 the sum of squares loses precision and then underflows to 0, and above 1.8e19 it
+// overflows, although the length itself is an ordinary number. In a double, no float's square does
+// either. So the kernel's float sum is used only where it is accurate, which is everywhere but at
+// those extremes.
+double norm(std::span<const float> v) noexcept {
+    // Far enough above float's smallest normal number, 2^-126, that whatever the squares lose to
+    // underflow (at most 2^-150 each) is negligible.
+    constexpr float kSmallestAccurate = 0x1p-100F;
+    const float squared = inner_product(v, v);
+    if (squared >= kSmallestAccurate && std::isfinite(squared)) {
+        return std::sqrt(squared);
+    }
+    double sum = 0.0;
+    for (const float x : v) {
+        sum += static_cast<double>(x) * static_cast<double>(x);
+    }
+    return std::sqrt(sum);
 }
 
 }  // namespace
@@ -22,14 +38,13 @@ bool all_finite(std::span<const float> values) noexcept {
 }
 
 bool can_normalize(std::span<const float> v) noexcept {
-    const float n = norm(v);
-    return n > 0.0F && std::isfinite(n);
+    return norm(v) > 0.0;
 }
 
 void normalize(std::span<float> v) noexcept {
-    const float n = norm(v);
+    const double n = norm(v);
     for (float& x : v) {
-        x /= n;
+        x = static_cast<float>(x / n);
     }
 }
 

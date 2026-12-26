@@ -186,6 +186,35 @@ TEST(BruteForceCosine, RejectsZeroVectors) {
     EXPECT_THROW(index.search(std::vector<float>{0.0F, 0.0F}, 1), std::invalid_argument);
 }
 
+// A cosine doesn't depend on length, so every finite vector but zero has one. The squared length
+// doesn't always fit in a float, though. When it was computed in one, (3, 4) * 2^-76 came out 2%
+// too short, and (3, 4) times 2^-77 or less, or 2^62 or more, was refused for its "zero length".
+TEST(BruteForceCosine, AcceptsEveryLengthButZero) {
+    // Powers of two, so the scaled components are exact. 2^-149 is float's smallest number.
+    for (const float scale :
+         {0x1p-149F, 0x1p-77F, 0x1p-76F, 0x1p-60F, 1.0F, 0x1p61F, 0x1p62F, 0x1p125F}) {
+        SCOPED_TRACE(::testing::Message() << "scale " << scale);
+        BruteForceIndex index(2, vecdex::Metric::Cosine);
+        index.add(std::vector<float>{3.0F, 4.0F});
+        index.add(std::vector<float>{3.0F * scale, 4.0F * scale});
+        index.add(std::vector<float>{-4.0F * scale, 3.0F * scale});  // orthogonal
+        for (const float length : {1.0F, scale}) {
+            const std::vector<Neighbor> found =
+                index.search(std::vector<float>{3.0F * length, 4.0F * length}, 3);
+            ASSERT_EQ(found.size(), 3U);
+            EXPECT_NEAR(found[0].distance, 0.0F, 1e-6F);
+            EXPECT_NEAR(found[1].distance, 0.0F, 1e-6F);
+            EXPECT_EQ(found[2].id, 2U);
+            EXPECT_NEAR(found[2].distance, 1.0F, 1e-6F);
+        }
+    }
+    // A length greater than the largest float.
+    constexpr float kMax = std::numeric_limits<float>::max();
+    BruteForceIndex index(2, vecdex::Metric::Cosine);
+    index.add(std::vector<float>{kMax, kMax});
+    EXPECT_NEAR(index.search(std::vector<float>{1.0F, 1.0F}, 1).front().distance, 0.0F, 1e-6F);
+}
+
 // The distance under `metric`, computed independently in double precision.
 double reference_distance(vecdex::Metric metric, std::span<const float> a,
                           std::span<const float> b) {

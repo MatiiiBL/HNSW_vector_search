@@ -58,6 +58,15 @@ jobs:
         if: matrix.preset == 'release'
         run: build/release/bench/vecdex_bench --benchmark_min_time=1x
 
+      - name: Check the recall that the benchmark harness reports for each library
+        if: matrix.preset == 'release'
+        shell: bash  # with pipefail
+        run: |
+          for lib in vecdex hnswlib hnswlib-vecdex-kernel; do
+            build/release/bench/vecdex_eval data/siftsmall siftsmall --lib "$lib" \
+              --ef 10,64 --repeats 1 | scripts/check_recall.sh
+          done
+
   valgrind:
     name: Linux x86-64 · Valgrind memcheck
     runs-on: ubuntu-24.04
@@ -125,6 +134,15 @@ jobs:
         if: matrix.preset == 'release'
         run: build/release/bench/vecdex_bench --benchmark_min_time=1x
 
+      - name: Check the recall that the benchmark harness reports for each library
+        if: matrix.preset == 'release'
+        shell: bash  # with pipefail
+        run: |
+          for lib in vecdex hnswlib hnswlib-vecdex-kernel; do
+            build/release/bench/vecdex_eval data/siftsmall siftsmall --lib "$lib" \
+              --ef 10,64 --repeats 1 | scripts/check_recall.sh
+          done
+
   python:
     name: Python bindings · ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
@@ -170,3 +188,9 @@ jobs:
 
       - name: Smoke-run the binding benchmark (CI timings are too noisy to record)
         run: python python/bench/binding_overhead.py data/siftsmall siftsmall --ef 16,64 --repeats 1
+
+      - name: Check the recall that the library comparison reports
+        shell: bash  # with pipefail
+        run: >
+          python bench/compare/compare.py data/siftsmall siftsmall --libs vecdex --ef 10,64
+          --repeats 1 --out-dir "$RUNNER_TEMP" | scripts/check_recall.sh
