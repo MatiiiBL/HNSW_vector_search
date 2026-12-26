@@ -15,7 +15,7 @@ namespace vecdex::detail {
 
 bool all_finite(std::span<const float> values) noexcept;
 
-// False for a zero vector, or one whose length overflows float.
+// False only for a zero vector. Precondition: all_finite(v).
 bool can_normalize(std::span<const float> v) noexcept;
 
 // Scales v to unit length. Precondition: can_normalize(v).
