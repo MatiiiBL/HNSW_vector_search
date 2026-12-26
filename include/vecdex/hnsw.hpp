@@ -148,7 +148,8 @@ private:
     void insert(Id node);
     template <Locking L>
     void link_back(Id node, std::size_t layer, std::span<const Neighbor> neighbors);
-    std::vector<Neighbor> select_neighbors(std::vector<Neighbor> candidates, std::size_t m) const;
+    std::vector<Neighbor> select_neighbors(Id base, std::vector<Neighbor> candidates,
+                                           std::size_t m) const;
     template <Locking L>
     Neighbor greedy_closest(const float* query, Neighbor entry, std::size_t layer,
                             detail::SearchScratch& scratch) const;

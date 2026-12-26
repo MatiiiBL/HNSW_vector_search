@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <exception>
 #include <format>
 #include <mutex>
@@ -57,6 +58,14 @@ HnswParams validated(const HnswParams& params) {
 // greatest element in front, so the order is `closer` reversed.
 constexpr bool farther(const Neighbor& a, const Neighbor& b) noexcept {
     return closer(b, a);
+}
+
+// Scrambles two ids into one number, differently for every pair (MurmurHash3's final mix).
+constexpr std::uint64_t hash_pair(Id a, Id b) noexcept {
+    std::uint64_t x = (std::uint64_t{a} << 32U) | b;
+    x = (x ^ (x >> 33U)) * 0xff51afd7ed558ccdULL;
+    x = (x ^ (x >> 33U)) * 0xc4ceb9fe1a85ec53ULL;
+    return x ^ (x >> 33U);
 }
 
 // Asks the CPU to start loading [p, p + bytes) into cache and returns at once. A hint: it never
@@ -337,7 +346,7 @@ void HnswIndex::insert(Id node) {
         const std::size_t layer = top - i;
         search_layer<L>(query, entry, ef, layer, *scratch);
         entry = *std::ranges::min_element(scratch->results, closer);
-        chosen[layer] = select_neighbors(scratch->results, params_.M);
+        chosen[layer] = select_neighbors(node, scratch->results, params_.M);
     }
 
     // Link only now: first the node's own lists, then the links back to it. Other threads can
@@ -382,21 +391,40 @@ void HnswIndex::link_back(Id node, std::size_t layer, std::span<const Neighbor> 
             candidates.push_back({.distance = distance(base, vector_of(id)), .id = id});
         }
         candidates.push_back({.distance = neighbor.distance, .id = node});  // symmetric metric
-        set_links(neighbor.id, layer, select_neighbors(std::move(candidates), max_links(layer)));
+        set_links(neighbor.id, layer,
+                  select_neighbors(neighbor.id, std::move(candidates), max_links(layer)));
     }
 }
 
-// The paper's neighbor-selection heuristic (Algorithm 4), as hnswlib implements it.
-// `candidates` carry their distance to the base node. Walking them from closest to farthest,
-// keep one only if it is closer to the base than to every neighbor already kept. Links then
-// spread out in different directions instead of all pointing into the nearest cluster, which
-// keeps clustered data navigable. With m or fewer candidates, all are kept.
-std::vector<Neighbor> HnswIndex::select_neighbors(std::vector<Neighbor> candidates,
+// The paper's neighbor-selection heuristic (Algorithm 4), as hnswlib implements it, plus a rule
+// for exact copies of `base`. `candidates` carry their distance to it. Walking them from closest
+// to farthest, keep one only if it is closer to the base than to every neighbor already kept.
+// Links then spread out in different directions instead of all pointing into the nearest cluster,
+// which keeps clustered data navigable. With m or fewer candidates, all are kept.
+//
+// Copies defeat that test: all equally close, none is closer to another than to the base. Left
+// alone, they fill each other's lists, and a search that enters the cluster can't leave it. So
+// when there is a choice to make, copies get at most half of the links. Which ones is a
+// pseudorandom choice that differs from node to node: by smallest or largest id, every copy would
+// link to the same few, and more of the others would be unreachable. Data without copies is
+// unaffected.
+std::vector<Neighbor> HnswIndex::select_neighbors(Id base, std::vector<Neighbor> candidates,
                                                   std::size_t m) const {
-    std::ranges::sort(candidates, closer);
     if (candidates.size() <= m) {
+        std::ranges::sort(candidates, closer);
         return candidates;
     }
+    const float* base_vector = vector_of(base);
+    const auto copies = std::ranges::partition(candidates, [&](const Neighbor& candidate) {
+        return !std::equal(base_vector, base_vector + dim(), vector_of(candidate.id));
+    });
+    if (copies.size() > m / 2) {
+        const auto end = copies.begin() + static_cast<std::ptrdiff_t>(m / 2);
+        std::ranges::nth_element(copies, end, {},
+                                 [base](const Neighbor& copy) { return hash_pair(base, copy.id); });
+        candidates.erase(end, candidates.end());
+    }
+    std::ranges::sort(candidates, closer);
     std::vector<Neighbor> kept;
     kept.reserve(m);
     for (const Neighbor& candidate : candidates) {
