@@ -3,9 +3,11 @@
 // writes what the spec says.
 
 #include <gtest/gtest.h>
+#include <sys/resource.h>
 
 #include <algorithm>
 #include <array>
+#include <csignal>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -701,6 +703,53 @@ TEST(HnswSaveLoad, SaveIntoAReadOnlyDirectoryThrowsAndKeepsTheOldFile) {
     fs::permissions(dir.path(), fs::perms::owner_all);
     EXPECT_EQ(read_file(path), before);
     EXPECT_EQ(dir.entries(), std::vector<std::string>{"index.vdx"});
+}
+
+// Limits how large a file this process may write, until it goes out of scope: past the limit,
+// writes fail (with EFBIG), much as they do on a full disk.
+class FileSizeLimit {
+public:
+    explicit FileSizeLimit(std::size_t bytes) : previous_handler_(std::signal(SIGXFSZ, SIG_IGN)) {
+        getrlimit(RLIMIT_FSIZE, &previous_);
+        rlimit limit = previous_;
+        limit.rlim_cur = bytes;
+        setrlimit(RLIMIT_FSIZE, &limit);
+    }
+    ~FileSizeLimit() {
+        setrlimit(RLIMIT_FSIZE, &previous_);
+        (void)std::signal(SIGXFSZ, previous_handler_);
+    }
+    FileSizeLimit(const FileSizeLimit&) = delete;
+    FileSizeLimit& operator=(const FileSizeLimit&) = delete;
+    FileSizeLimit(FileSizeLimit&&) = delete;
+    FileSizeLimit& operator=(FileSizeLimit&&) = delete;
+
+private:
+    rlimit previous_{};
+    void (*previous_handler_)(int);
+};
+
+// The case the temporary file exists for: the disk fills up partway. The old index must survive,
+// byte for byte. The limits stop the write in the middle of a large section, and at the very end,
+// where only closing the stream writes the bytes and reports the error.
+TEST(HnswSaveLoad, FailedWriteThrowsAndKeepsTheOldFile) {
+    const TempDir dir;
+    const fs::path path = dir / "index.vdx";
+    tiny_index().save(path);
+    const Bytes before = read_file(path);
+    const HnswIndex larger = build(500, 32, Metric::L2, params(8, 20));
+    larger.save(dir / "size.vdx");
+    const std::size_t size = fs::file_size(dir / "size.vdx");
+    fs::remove(dir / "size.vdx");
+    for (const std::size_t limit : {size / 2, size - 1}) {
+        SCOPED_TRACE(::testing::Message() << limit << " of " << size << " bytes");
+        {
+            const FileSizeLimit full_disk(limit);
+            EXPECT_TRUE(save_fails(larger, path));
+        }
+        EXPECT_EQ(read_file(path), before);
+        EXPECT_EQ(dir.entries(), std::vector<std::string>{"index.vdx"});
+    }
 }
 
 // A bare file name has no parent path, so save() must flush the current directory instead.

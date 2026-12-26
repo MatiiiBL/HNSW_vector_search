@@ -96,6 +96,24 @@ TEST(Hnsw, ReturnsEverythingWhenKExceedsSize) {
     EXPECT_EQ(built.hnsw.search(query, 10, 10), built.exact.search(query, 10));
 }
 
+// The header's promise for ef below k. Without it, ef = 1 would return one result.
+TEST(Hnsw, EfBelowKIsRaisedToK) {
+    const Built built = build(200, 8, Metric::L2, params(8, 50));
+    const std::vector<float> query(8, 0.1F);
+    const std::vector<Neighbor> found = built.hnsw.search(query, 10, 1);
+    EXPECT_EQ(found.size(), 10U);
+    EXPECT_EQ(found, built.hnsw.search(query, 10, 10));
+}
+
+TEST(Hnsw, BreaksTiesBySmallerId) {
+    HnswIndex index(1);
+    for (const float x : {1.0F, -1.0F, 3.0F, 1.0F, -1.0F}) {  // all but id 2 are at distance 1
+        index.add(std::vector<float>{x});
+    }
+    const std::vector<Neighbor> expected{{1.0F, 0}, {1.0F, 1}, {1.0F, 3}, {1.0F, 4}, {9.0F, 2}};
+    EXPECT_EQ(index.search(std::vector<float>{0.0F}, 5, 10), expected);
+}
+
 // With ef at least the number of nodes, the search can't stop early: it expands every
 // reachable node, so on a fully connected graph the answer must be exactly brute force's.
 TEST(Hnsw, ExactWhenEfCoversEveryNode) {
@@ -176,6 +194,10 @@ TEST(Hnsw, SameSeedBuildsTheSameGraph) {
         EXPECT_EQ(a.hnsw.search(queries.row(q), 10, 20), b.hnsw.search(queries.row(q), 10, 20));
     }
     EXPECT_EQ(a.hnsw.inspect().max_level, b.hnsw.inspect().max_level);
+
+    // Another seed draws other levels, and so uses different memory for the upper layers.
+    const Built other = build(1000, 8, Metric::L2, {.M = 8, .ef_construction = 50, .seed = 43});
+    EXPECT_NE(other.hnsw.memory_bytes(), a.hnsw.memory_bytes());
 }
 
 // Duplicates are a classic stress case: every copy is at distance 0 from the others.
