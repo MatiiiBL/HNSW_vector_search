@@ -228,7 +228,7 @@ std::size_t HnswIndex::memory_bytes() const noexcept {
 // level = floor(-ln(U) * mL) with U uniform in (0, 1]: P(level >= l) = M^-l, so each layer
 // holds about 1/M of the nodes of the layer below. U comes from the top 53 bits of the
 // generator rather than std::uniform_real_distribution, whose output differs between standard
-// libraries; this way a given seed builds the same graph on every platform.
+// libraries; this way a given seed draws the same levels on every platform.
 std::size_t HnswIndex::random_level() {
     const double u = 1.0 - static_cast<double>(rng_() >> 11U) * 0x1.0p-53;
     const auto level = static_cast<std::size_t>(-std::log(u) * level_multiplier_);

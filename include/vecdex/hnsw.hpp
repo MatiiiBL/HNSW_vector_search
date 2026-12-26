@@ -35,8 +35,10 @@ struct HnswParams {
     static constexpr std::size_t kMaxM = 10'000;
     // Candidate-list size while inserting: build quality versus build time. Typical: 100 to 500.
     std::size_t ef_construction = 200;
-    // Seeds the random level of each node: the same vectors added in the same order with the
-    // same seed build the same graph, on every platform.
+    // Seeds the random level of each node, which is the same on every platform. The same vectors
+    // added in the same order with the same seed build the same graph in the same program on the
+    // same kind of CPU. Another distance kernel (see kernels.hpp), or another compiler's scalar
+    // one, can round differently, which can change a few links.
     std::uint64_t seed = 42;
 };
 

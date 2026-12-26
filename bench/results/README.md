@@ -2,8 +2,9 @@
 
 The raw output behind the numbers in the top-level README. Every file is a CSV with the columns
 `lib,dataset,n,dim,M,ef_construction,build_s,memory_mb,k,ef,recall,recall_dist,qps` (plus
-`threads` for the C++ harness): one row per efSearch value. `recall` is recall@10 by id;
-`recall_dist` is by distance threshold (ann-benchmarks' definition) and is the one plotted.
+`threads` for the C++ harness, except in the three files of the optimization study, which are
+older than that column and used one thread): one row per efSearch value. `recall` is recall@10 by
+id; `recall_dist` is by distance threshold (ann-benchmarks' definition) and is the one plotted.
 
 ## Where each file came from
 
