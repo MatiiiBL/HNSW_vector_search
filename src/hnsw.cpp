@@ -240,8 +240,9 @@ std::size_t HnswIndex::random_level() {
 // only grows here, never during insert(), so pointers into the link blocks stay valid there,
 // even while several threads insert.
 void HnswIndex::store(std::span<const float> vector) {
-    if (!scratch_) {  // only after this index was moved from; search() relies on it existing
-        scratch_ = std::make_unique<detail::ScratchPool>();
+    if (!scratch_) {  // only after this index was moved from: start over, as a new one would
+        scratch_ = std::make_unique<detail::ScratchPool>();  // search() relies on it existing
+        rng_.seed(params_.seed);  // moving copied the generator, already advanced by the old nodes
     }
     vectors_.append(vector);
     if (metric_ == Metric::Cosine) {
@@ -560,11 +561,11 @@ std::vector<Neighbor> HnswIndex::search_unchecked(std::span<const float> query, 
 
 GraphReport HnswIndex::inspect() const {
     GraphReport report;
-    report.max_level = max_level_;
     const std::size_t n = size();
-    if (n == 0) {
+    if (n == 0) {  // a moved-from index still has its old max level
         return report;
     }
+    report.max_level = max_level_;
     const auto violation = [&report](std::string message) {
         report.violations.push_back(std::move(message));
     };

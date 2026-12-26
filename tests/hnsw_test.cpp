@@ -275,6 +275,16 @@ TEST(Hnsw, MovedFromIndexIsEmptyAndReusable) {
     EXPECT_EQ(a.search(std::vector<float>{0.0F, 1.0F}, 1, 10).front().id, 0U);
     a.add(std::vector<float>{1.0F, 1.0F});
     EXPECT_EQ(a.search(std::vector<float>{1.0F, 1.0F}, 1, 10).front().id, 1U);
+
+    // Reused, it is a new index: the same seed builds the same graph as in a fresh one.
+    const Matrix<float> base = random_matrix(500, 8, 1);
+    HnswIndex reused(8, Metric::L2, params(2, 20));
+    reused.add(base);
+    const HnswIndex fresh = std::move(reused);
+    EXPECT_EQ(reused.inspect().max_level, 0U);
+    reused.add(base);
+    EXPECT_EQ(reused.memory_bytes(), fresh.memory_bytes());  // depends on every node's level
+    EXPECT_EQ(reused.inspect().mean_degree0, fresh.inspect().mean_degree0);
     // NOLINTEND(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
 }
 
